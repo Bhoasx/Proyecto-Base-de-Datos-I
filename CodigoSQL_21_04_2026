@@ -1,0 +1,165 @@
+-- ====================================================================
+-- PROYECTO INTEGRADOR - BASE DE DATOS I
+-- CREACIÓN DE LA BASE DE DATOS: Copa Mundial de la FIFA 2026
+-- ====================================================================
+
+CREATE DATABASE CopaMundial2026;
+GO
+
+USE CopaMundial2026;
+GO
+
+-- 1. PAÍSES Y CIUDADES (Ubicaciones)
+CREATE TABLE Pais (
+    idPais INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    esOrganizador BIT DEFAULT 0 -- 1 si es sede (EEUU, Canadá, México)
+);
+GO
+
+CREATE TABLE Ciudad (
+    idCiudad INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    idPais INT NOT NULL,
+    CONSTRAINT FK_Ciudad_Pais FOREIGN KEY (idPais) REFERENCES Pais(idPais)
+);
+GO
+
+-- 2. ESTADIOS
+CREATE TABLE Estadio (
+    idEstadio INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    capacidad INT NOT NULL CHECK (capacidad > 0),
+    idCiudad INT NOT NULL,
+    CONSTRAINT FK_Estadio_Ciudad FOREIGN KEY (idCiudad) REFERENCES Ciudad(idCiudad)
+);
+GO
+
+-- 3. ESTRUCTURA DEL TORNEO (Fases y Grupos)
+CREATE TABLE Fase (
+    idFase INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(50) NOT NULL -- Ej: Fase de Grupos, Dieciseisavos, Final
+);
+GO
+
+CREATE TABLE Grupo (
+    idGrupo INT IDENTITY(1,1) PRIMARY KEY,
+    nombre CHAR(1) NOT NULL UNIQUE -- Ej: A, B, C... L
+);
+GO
+
+-- 4. SELECCIONES
+CREATE TABLE Seleccion (
+    idSeleccion INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    director VARCHAR(100) NOT NULL,
+    lugarEntrenar VARCHAR(150),
+    idGrupo INT NOT NULL,
+    CONSTRAINT FK_Seleccion_Grupo FOREIGN KEY (idGrupo) REFERENCES Grupo(idGrupo)
+);
+GO
+
+-- 5. TABLA DE ESTADÍSTICAS / POSICIONES
+CREATE TABLE TablaEstadistica (
+    idTabla INT IDENTITY(1,1) PRIMARY KEY,
+    idGrupo INT NOT NULL,
+    idSeleccion INT NOT NULL UNIQUE,
+    partidosJugados INT DEFAULT 0 CHECK (partidosJugados >= 0),
+    partGanados INT DEFAULT 0 CHECK (partGanados >= 0),
+    partEmpate INT DEFAULT 0 CHECK (partEmpate >= 0),
+    partPerdidos INT DEFAULT 0 CHECK (partPerdidos >= 0),
+    golesFavor INT DEFAULT 0 CHECK (golesFavor >= 0),
+    golesContra INT DEFAULT 0 CHECK (golesContra >= 0),
+    diferenciaGol INT DEFAULT 0,
+    totalPuntos INT DEFAULT 0 CHECK (totalPuntos >= 0),
+    CONSTRAINT FK_Tabla_Grupo FOREIGN KEY (idGrupo) REFERENCES Grupo(idGrupo),
+    CONSTRAINT FK_Tabla_Seleccion FOREIGN KEY (idSeleccion) REFERENCES Seleccion(idSeleccion)
+);
+GO
+
+-- 6. PERSONAS (Superclase ISA del diagrama)
+CREATE TABLE Persona (
+    idPersona INT IDENTITY(1,1) PRIMARY KEY,
+    nombre1 VARCHAR(50) NOT NULL,
+    nombre2 VARCHAR(50),
+    apellido1 VARCHAR(50) NOT NULL,
+    apellido2 VARCHAR(50),
+    lugarOrigen VARCHAR(100)
+);
+GO
+
+-- 7. JUGADORES (Hereda de Persona)
+CREATE TABLE Jugador (
+    idJugador INT IDENTITY(1,1) PRIMARY KEY,
+    idPersona INT NOT NULL UNIQUE,
+    numCamiseta INT NOT NULL CHECK (numCamiseta > 0),
+    apodo VARCHAR(50),
+    idSeleccion INT NOT NULL,
+    CONSTRAINT FK_Jugador_Persona FOREIGN KEY (idPersona) REFERENCES Persona(idPersona),
+    CONSTRAINT FK_Jugador_Seleccion FOREIGN KEY (idSeleccion) REFERENCES Seleccion(idSeleccion)
+);
+GO
+
+-- 8. ÁRBITROS (Hereda de Persona)
+CREATE TABLE Arbitro (
+    idArbitro INT IDENTITY(1,1) PRIMARY KEY,
+    idPersona INT NOT NULL UNIQUE,
+    pasaporte VARCHAR(20) UNIQUE NOT NULL,
+    rol VARCHAR(50), 
+    esCoordinador BIT DEFAULT 0,
+    esTitular BIT DEFAULT 1,
+    CONSTRAINT FK_Arbitro_Persona FOREIGN KEY (idPersona) REFERENCES Persona(idPersona)
+);
+GO
+
+-- 9. REEMPLAZO DE ÁRBITROS (Relación recursiva plasmada en tabla)
+-- Un suplente reemplaza a un solo árbitro titular [cite: 91]
+CREATE TABLE ReemplazoArbitro (
+    idReemplazo INT IDENTITY(1,1) PRIMARY KEY,
+    idTitular INT NOT NULL,
+    idSuplente INT NOT NULL UNIQUE, 
+    motivo VARCHAR(255) NOT NULL,
+    CONSTRAINT FK_Reemplazo_Titular FOREIGN KEY (idTitular) REFERENCES Arbitro(idArbitro),
+    CONSTRAINT FK_Reemplazo_Suplente FOREIGN KEY (idSuplente) REFERENCES Arbitro(idArbitro)
+);
+GO
+
+-- 10. PARTIDOS
+CREATE TABLE Partido (
+    idPartido INT IDENTITY(1,1) PRIMARY KEY,
+    idFase INT NOT NULL,
+    idEstadio INT NOT NULL,
+    idArbitro INT NOT NULL,
+    fecha DATE NOT NULL,
+    hora TIME NOT NULL,
+    duracion INT NOT NULL CHECK (duracion > 0), -- Duración en minutos
+    CONSTRAINT FK_Partido_Fase FOREIGN KEY (idFase) REFERENCES Fase(idFase),
+    CONSTRAINT FK_Partido_Estadio FOREIGN KEY (idEstadio) REFERENCES Estadio(idEstadio),
+    CONSTRAINT FK_Partido_Arbitro FOREIGN KEY (idArbitro) REFERENCES Arbitro(idArbitro)
+);
+GO
+
+-- 11. PARTIDO - SELECCIÓN (Relación M:N "juega" y estadísticas por equipo)
+CREATE TABLE Partido_Seleccion (
+    idPartido INT NOT NULL,
+    idSeleccion INT NOT NULL,
+    goles INT DEFAULT 0 CHECK (goles >= 0),
+    tarjetasAmarillas INT DEFAULT 0 CHECK (tarjetasAmarillas >= 0),
+    tarjetasRojas INT DEFAULT 0 CHECK (tarjetasRojas >= 0),
+    PRIMARY KEY (idPartido, idSeleccion),
+    CONSTRAINT FK_Juega_Partido FOREIGN KEY (idPartido) REFERENCES Partido(idPartido),
+    CONSTRAINT FK_Juega_Seleccion FOREIGN KEY (idSeleccion) REFERENCES Seleccion(idSeleccion)
+);
+GO
+
+-- 12. HINCHAS (Anonimizados según requerimientos)
+CREATE TABLE Hincha (
+    ticketIncha VARCHAR(50) PRIMARY KEY,
+    idPartido INT NOT NULL,
+    vestimenta VARCHAR(100),
+    zona_o_bloque VARCHAR(50) NOT NULL,
+    fila VARCHAR(10) NOT NULL,
+    numAsiento VARCHAR(10) NOT NULL,
+    CONSTRAINT FK_Hincha_Partido FOREIGN KEY (idPartido) REFERENCES Partido(idPartido)
+);
+GO
